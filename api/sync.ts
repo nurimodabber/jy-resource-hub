@@ -1358,6 +1358,12 @@ export default async function handler(req: IncomingMessage & { body?: any }, res
   // Same-origin only: no CORS headers. The admin UI is served from this domain.
   if (req.method === 'GET') {
     const issues = new URL(req.url || '/', 'http://localhost').searchParams.get('issues');
+    // A new query string skips the edge cache and each miss spends GitHub calls (up to 30 for ?issues=),
+    // so without this ~170 requests could drain the token's 5000/h and break catalog and admin.
+    // shortcut: per instance like the other limits, add a Vercel firewall rule if abuse shows up.
+    if (rateLimited(`get:${issues !== null ? 's' : 'c'}:${clientIp(req)}`, issues !== null ? 20 : 30, 60_000)) {
+      return sendJson(res, 429, { ok: false, code: 'rate_limited' });
+    }
     return issues !== null ? handleStatus(issues, res) : handleGet(res);
   }
   if (req.method !== 'POST') {
