@@ -426,6 +426,12 @@ fake.issues.set(1200, { number: 1200, title: 'Alt gelöscht', body: '```json\n{"
 sync = await loadHandler('api/sync.ts');
 r = await call(sync, { method: 'GET' });
 check(r.data.ok && r.data.deletedIds.includes('old_deleted'), 'issues beyond the first 100 are read (old deletions stay deleted)');
+for (let i = 0; i < 30; i++) r = await call(sync, { method: 'GET', ip: '8.8.1.1', url: `/api/sync?bust=${i}` });
+check(r.status === 200, '30 catalog reads per minute from one connection are allowed');
+r = await call(sync, { method: 'GET', ip: '8.8.1.1', url: '/api/sync?bust=x' });
+check(r.status === 429, 'the 31st catalog read in a minute is refused (protects the GitHub token)');
+r = await call(sync, { method: 'GET', ip: '8.8.1.2', url: '/api/sync?bust=y' });
+check(r.status === 200, 'another connection is not affected');
 
 console.log('\n— Submissions (api/submit.ts)');
 const submit = await loadHandler('api/submit.ts');
